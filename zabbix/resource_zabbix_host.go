@@ -264,7 +264,24 @@ func createHostObj(d *schema.ResourceData, api *zabbix.API) (*zabbix.Host, error
 		Status:      0,
 		UserMacros:  createZabbixMacro(d),
 		Tags:        createZabbixTag(d),
-		ProxyHostId: d.Get("proxy_hostid").(string),
+	}
+
+	// Zabbix 7.0 replaced proxy_hostid with proxyid + monitored_by, the old
+	// parameter is silently ignored there.
+	proxyID := d.Get("proxy_hostid").(string)
+	v7, err := api.VersionAtLeast(7, 0)
+	if err != nil {
+		return nil, fmt.Errorf("unable to detect Zabbix server version: %s", err)
+	}
+	if v7 {
+		host.ProxyID = "0"
+		host.MonitoredBy = "0"
+		if proxyID != "" && proxyID != "0" {
+			host.ProxyID = proxyID
+			host.MonitoredBy = "1"
+		}
+	} else {
+		host.ProxyHostId = proxyID
 	}
 
 	//0 is monitored, 1 - unmonitored host
@@ -348,7 +365,14 @@ func resourceZabbixHostRead(d *schema.ResourceData, meta interface{}) error {
 	d.Set("host", host.Host)
 	d.Set("name", host.Name)
 
-	d.Set("proxy_hostid", host.ProxyHostId)
+	proxyID := host.ProxyHostId // Zabbix < 7.0
+	if proxyID == "" {
+		proxyID = host.ProxyID // Zabbix >= 7.0
+	}
+	if proxyID == "" {
+		proxyID = "0"
+	}
+	d.Set("proxy_hostid", proxyID)
 
 	d.Set("monitored", host.Status == 0)
 
