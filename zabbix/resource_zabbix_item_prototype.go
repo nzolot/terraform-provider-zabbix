@@ -209,7 +209,9 @@ func resourceZabbixItemPrototypeRead(d *schema.ResourceData, meta interface{}) e
 	d.Set("name", item.Name)
 	d.Set("type", item.Type)
 	d.Set("value_type", item.ValueType)
-	d.Set("rule_id", item.DiscoveryRule.ItemID)
+	if item.DiscoveryRule != nil {
+		d.Set("rule_id", item.DiscoveryRule.ItemID)
+	}
 	d.Set("data_type", item.DataType)
 	d.Set("delta", item.Delta)
 	d.Set("description", item.Description)
