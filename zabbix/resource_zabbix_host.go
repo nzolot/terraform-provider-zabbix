@@ -412,7 +412,10 @@ func resourceZabbixHostRead(d *schema.ResourceData, meta interface{}) error {
 		templateNames[i] = t.Host
 	}
 
-	d.Set("templates", templateNames)
+	// A host created without templates keeps null in state; setting [] would show up as a change outside of Terraform.
+	if len(templateNames) > 0 || d.Get("templates").(*schema.Set).Len() > 0 {
+		d.Set("templates", templateNames)
+	}
 
 	groups, err := api.HostGroupsGet(zabbix.Params{
 		"output": "extend",
