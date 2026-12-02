@@ -12,10 +12,26 @@ import (
 )
 
 func sqlError(err error) bool {
-	if strings.Contains(err.Error(), "SQL statement execution") || strings.Contains(err.Error(), "DBEXECUTE_ERROR") {
+	msg := err.Error()
+	// Zabbix 7.0 reports the same failures (e.g. a duplicate ids_pkey while concurrent
+	// requests create the first row of a table) as "Database error occurred".
+	if strings.Contains(msg, "SQL statement execution") || strings.Contains(msg, "DBEXECUTE_ERROR") || strings.Contains(msg, "Database error occurred") {
 		return true
 	}
 	return false
+}
+
+// retryOnSQLError runs fn and retries it for up to a minute while it fails with a transient database error.
+func retryOnSQLError(fn func() error) error {
+	return resource.Retry(time.Minute, func() *resource.RetryError {
+		if err := fn(); err != nil {
+			if sqlError(err) {
+				return resource.RetryableError(err)
+			}
+			return resource.NonRetryableError(err)
+		}
+		return nil
+	})
 }
 
 type deleteFunc func([]string) ([]interface{}, error)

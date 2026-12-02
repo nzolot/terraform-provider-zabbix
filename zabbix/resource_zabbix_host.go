@@ -146,6 +146,23 @@ func createInterfacesObj(d *schema.ResourceData) (zabbix.HostInterfaces, error) 
 }
 
 func getHostGroups(d *schema.ResourceData, api *zabbix.API) (zabbix.HostGroupIDs, error) {
+	return lookupGroups(d, "Host", api.HostGroupsGet)
+}
+
+// getTemplateGroups resolves the group names of a template. Template groups are separate
+// objects from host groups since Zabbix 6.2.
+func getTemplateGroups(d *schema.ResourceData, api *zabbix.API) (zabbix.HostGroupIDs, error) {
+	separate, err := api.VersionAtLeast(6, 2)
+	if err != nil {
+		return nil, err
+	}
+	if separate {
+		return lookupGroups(d, "Template", api.TemplateGroupsGet)
+	}
+	return lookupGroups(d, "Host", api.HostGroupsGet)
+}
+
+func lookupGroups(d *schema.ResourceData, kind string, get func(zabbix.Params) (zabbix.HostGroups, error)) (zabbix.HostGroupIDs, error) {
 	configGroups := d.Get("groups").(*schema.Set)
 	setHostGroups := make([]string, configGroups.Len())
 
@@ -162,7 +179,7 @@ func getHostGroups(d *schema.ResourceData, api *zabbix.API) (zabbix.HostGroupIDs
 		},
 	}
 
-	groups, err := api.HostGroupsGet(groupParams)
+	groups, err := get(groupParams)
 
 	if err != nil {
 		return nil, err
@@ -182,7 +199,7 @@ func getHostGroups(d *schema.ResourceData, api *zabbix.API) (zabbix.HostGroupIDs
 			}
 
 			if !found {
-				return nil, fmt.Errorf("Host group %s doesnt exist in zabbix server", n)
+				return nil, fmt.Errorf("%s group %s doesnt exist in zabbix server", kind, n)
 			}
 			log.Printf("[DEBUG] %s exists on zabbix server", n)
 		}
@@ -259,11 +276,11 @@ func getTemplates(d *schema.ResourceData, api *zabbix.API) (zabbix.TemplateIDs, 
 
 func createHostObj(d *schema.ResourceData, api *zabbix.API) (*zabbix.Host, error) {
 	host := zabbix.Host{
-		Host:        d.Get("host").(string),
-		Name:        d.Get("name").(string),
-		Status:      0,
-		UserMacros:  createZabbixMacro(d),
-		Tags:        createZabbixTag(d),
+		Host:       d.Get("host").(string),
+		Name:       d.Get("name").(string),
+		Status:     0,
+		UserMacros: createZabbixMacro(d),
+		Tags:       createZabbixTag(d),
 	}
 
 	// Zabbix 7.0 replaced proxy_hostid with proxyid + monitored_by, the old
@@ -334,7 +351,7 @@ func resourceZabbixHostCreate(d *schema.ResourceData, meta interface{}) error {
 
 	hosts := zabbix.Hosts{*host}
 
-	err = api.HostsCreate(hosts)
+	err = retryOnSQLError(func() error { return api.HostsCreate(hosts) })
 
 	if err != nil {
 		return err

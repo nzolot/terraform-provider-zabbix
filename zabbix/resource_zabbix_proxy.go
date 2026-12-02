@@ -163,7 +163,7 @@ func resourceZabbixProxyCreate(d *schema.ResourceData, meta interface{}) error {
 
 	proxys := zabbix.Proxies{*proxy}
 
-	err = api.ProxiesCreate(proxys)
+	err = retryOnSQLError(func() error { return api.ProxiesCreate(proxys) })
 
 	if err != nil {
 		return err
