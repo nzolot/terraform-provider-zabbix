@@ -111,6 +111,9 @@ func resourceZabbixTriggerRead(d *schema.ResourceData, meta interface{}) error {
 	if err != nil {
 		return err
 	}
+	if len(res) == 0 {
+		return forgetResource(d, "Trigger")
+	}
 	if len(res) != 1 {
 		return fmt.Errorf("Expected one result got : %d", len(res))
 	}

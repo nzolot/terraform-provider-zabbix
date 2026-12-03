@@ -1,6 +1,7 @@
 package zabbix
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -32,6 +33,20 @@ func retryOnSQLError(fn func() error) error {
 		}
 		return nil
 	})
+}
+
+// objectGone reports whether err only says that a GetBy... lookup found no object. Such an
+// object was deleted outside of Terraform, and Read has to drop it from the state so that it is recreated.
+func objectGone(err error) bool {
+	var one *zabbix.ExpectedOneResult
+	return errors.As(err, &one) && *one == 0
+}
+
+// forgetResource drops d from the state. Terraform then plans to create it again.
+func forgetResource(d *schema.ResourceData, kind string) error {
+	log.Printf("[WARN] %s with id %s no longer exists, removing it from the state", kind, d.Id())
+	d.SetId("")
+	return nil
 }
 
 type deleteFunc func([]string) ([]interface{}, error)

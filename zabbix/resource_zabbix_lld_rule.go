@@ -127,6 +127,9 @@ func resourceZabbixLLDRuleRead(d *schema.ResourceData, meta interface{}) error {
 	if err != nil {
 		return err
 	}
+	if len(lldRules) == 0 {
+		return forgetResource(d, "Discovery rule")
+	}
 	if len(lldRules) != 1 {
 		return fmt.Errorf("Expected one low level discovery rule with id %s and got %d rules", d.Id(), len(lldRules))
 	}

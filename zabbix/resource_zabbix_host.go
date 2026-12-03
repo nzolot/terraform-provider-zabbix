@@ -374,6 +374,9 @@ func resourceZabbixHostRead(d *schema.ResourceData, meta interface{}) error {
 	host, err := api.HostGetByID(d.Get("host_id").(string))
 
 	if err != nil {
+		if objectGone(err) {
+			return forgetResource(d, "Host")
+		}
 		return err
 	}
 

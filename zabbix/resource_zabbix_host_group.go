@@ -61,6 +61,9 @@ func resourceZabbixHostGroupRead(d *schema.ResourceData, meta interface{}) error
 	group, err := api.HostGroupGetByID(d.Id())
 
 	if err != nil {
+		if objectGone(err) {
+			return forgetResource(d, "Host group")
+		}
 		return err
 	}
 

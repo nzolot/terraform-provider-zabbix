@@ -172,6 +172,9 @@ func resourceZabbixHttpTestRead(d *schema.ResourceData, meta interface{}) error 
 
 	httptest, err := api.HttpTestGetByID(d.Id())
 	if err != nil {
+		if objectGone(err) {
+			return forgetResource(d, "Web scenario")
+		}
 		return err
 	}
 

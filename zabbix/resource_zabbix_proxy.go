@@ -185,6 +185,9 @@ func resourceZabbixProxyRead(d *schema.ResourceData, meta interface{}) error {
 	proxy, err := api.ProxyGetById(d.Get("proxyid").(string))
 
 	if err != nil {
+		if objectGone(err) {
+			return forgetResource(d, "Proxy")
+		}
 		return err
 	}
 

@@ -114,6 +114,9 @@ func resourceZabbixTemplateRead(d *schema.ResourceData, meta interface{}) error 
 	if err != nil {
 		return err
 	}
+	if len(templates) == 0 {
+		return forgetResource(d, "Template")
+	}
 	if len(templates) != 1 {
 		log.Printf("[DEBUG] Expected one template with id %s and got %#v", d.Id(), templates)
 		return fmt.Errorf("Expected one template with id %s and got %d templates", d.Id(), len(templates))
