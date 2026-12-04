@@ -1,6 +1,7 @@
 package zabbix
 
 import (
+	"fmt"
 	"log"
 
 	"github.com/hashicorp/terraform-plugin-sdk/helper/schema"
@@ -87,6 +88,15 @@ func schemaTemplatelldRule() *schema.Resource {
 }
 
 func resourceZabbixTemplateLinkCreate(d *schema.ResourceData, meta interface{}) error {
+	api := meta.(*zabbix.API)
+
+	exists, err := templateExists(api, d.Get("template_id").(string))
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return fmt.Errorf("Template with id %s doesn't exist", d.Get("template_id").(string))
+	}
 	return resourceZabbixTemplateLinkRead(d, meta)
 }
 
@@ -115,8 +125,32 @@ func resourceZabbixTemplateLinkRead(d *schema.ResourceData, meta interface{}) er
 	return nil
 }
 
+// The link has no object of its own, it stands for the template it is attached to. Once that template
+// is gone from the server the link is gone too, so Terraform plans it again.
 func resourceZabbixTemplateLinkExists(d *schema.ResourceData, meta interface{}) (bool, error) {
-	return true, nil
+	api := meta.(*zabbix.API)
+
+	exists, err := templateExists(api, d.Id())
+	if err != nil {
+		return false, err
+	}
+	if !exists {
+		log.Printf("[WARN] Template %s of the template link no longer exists, removing it from the state", d.Id())
+	}
+	return exists, nil
+}
+
+// templateExists is false only when the server answered successfully with no template. Any error
+// (network, timeout, API) is returned as it is, so a lost connection never drops the link from the state.
+func templateExists(api *zabbix.API, id string) (bool, error) {
+	templates, err := api.TemplatesGet(zabbix.Params{
+		"templateids": id,
+		"output":      "extend",
+	})
+	if err != nil {
+		return false, err
+	}
+	return len(templates) > 0, nil
 }
 
 func resourceZabbixTemplateLinkUpdate(d *schema.ResourceData, meta interface{}) error {
