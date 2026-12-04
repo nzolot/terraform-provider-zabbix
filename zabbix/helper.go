@@ -1,6 +1,7 @@
 package zabbix
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -12,10 +13,40 @@ import (
 )
 
 func sqlError(err error) bool {
-	if strings.Contains(err.Error(), "SQL statement execution") || strings.Contains(err.Error(), "DBEXECUTE_ERROR") {
+	msg := err.Error()
+	// Zabbix 7.0 reports the same failures (e.g. a duplicate ids_pkey while concurrent
+	// requests create the first row of a table) as "Database error occurred".
+	if strings.Contains(msg, "SQL statement execution") || strings.Contains(msg, "DBEXECUTE_ERROR") || strings.Contains(msg, "Database error occurred") {
 		return true
 	}
 	return false
+}
+
+// retryOnSQLError runs fn and retries it for up to a minute while it fails with a transient database error.
+func retryOnSQLError(fn func() error) error {
+	return resource.Retry(time.Minute, func() *resource.RetryError {
+		if err := fn(); err != nil {
+			if sqlError(err) {
+				return resource.RetryableError(err)
+			}
+			return resource.NonRetryableError(err)
+		}
+		return nil
+	})
+}
+
+// objectGone reports whether err only says that a GetBy... lookup found no object. Such an
+// object was deleted outside of Terraform, and Read has to drop it from the state so that it is recreated.
+func objectGone(err error) bool {
+	var one *zabbix.ExpectedOneResult
+	return errors.As(err, &one) && *one == 0
+}
+
+// forgetResource drops d from the state. Terraform then plans to create it again.
+func forgetResource(d *schema.ResourceData, kind string) error {
+	log.Printf("[WARN] %s with id %s no longer exists, removing it from the state", kind, d.Id())
+	d.SetId("")
+	return nil
 }
 
 type deleteFunc func([]string) ([]interface{}, error)

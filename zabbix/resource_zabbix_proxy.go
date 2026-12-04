@@ -145,8 +145,8 @@ func createProxyObj(d *schema.ResourceData, api *zabbix.API) (*zabbix.Proxy, err
 			return &proxy, errors.New("passive proxies require an interface")
 		}
 
-		proxy.Interfaces = interfaces
-		proxy.Interface = interfaces[0]
+		// Zabbix only accepts a single interface object for a proxy
+		proxy.Interface = &interfaces[0]
 	}
 
 	return &proxy, nil
@@ -163,7 +163,7 @@ func resourceZabbixProxyCreate(d *schema.ResourceData, meta interface{}) error {
 
 	proxys := zabbix.Proxies{*proxy}
 
-	err = api.ProxiesCreate(proxys)
+	err = retryOnSQLError(func() error { return api.ProxiesCreate(proxys) })
 
 	if err != nil {
 		return err
@@ -185,6 +185,9 @@ func resourceZabbixProxyRead(d *schema.ResourceData, meta interface{}) error {
 	proxy, err := api.ProxyGetById(d.Get("proxyid").(string))
 
 	if err != nil {
+		if objectGone(err) {
+			return forgetResource(d, "Proxy")
+		}
 		return err
 	}
 
@@ -193,11 +196,19 @@ func resourceZabbixProxyRead(d *schema.ResourceData, meta interface{}) error {
 
 	d.Set("tls_connect", proxy.TlsConnect)
 	d.Set("tls_accept", proxy.TlsAccept)
-	d.Set("tls_psk", proxy.TlsPsk)
-	d.Set("tls_psk_identity", proxy.TlsPskIdentity)
-	d.Set("proxy_address", proxy.Address)
+	// PSK values are write-only in the API, do not overwrite them with empty ones
+	if proxy.TlsPsk != "" {
+		d.Set("tls_psk", proxy.TlsPsk)
+	}
+	if proxy.TlsPskIdentity != "" {
+		d.Set("tls_psk_identity", proxy.TlsPskIdentity)
+	}
 
-	d.Set("passive", proxy.Status == 6)
+	passive := proxy.Status == zabbix.PassiveProxy
+	d.Set("passive", passive)
+	if !passive {
+		d.Set("address", proxy.Address)
+	}
 
 	return nil
 }
@@ -212,10 +223,6 @@ func resourceZabbixProxyUpdate(d *schema.ResourceData, meta interface{}) error {
 	}
 
 	proxy.ProxyId = d.Id()
-
-	//interfaces can't be updated, changes will trigger recreate
-	//sending previous values will also fail the update
-	proxy.Interfaces = nil
 
 	proxys := zabbix.Proxies{*proxy}
 

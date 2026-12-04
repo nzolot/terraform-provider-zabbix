@@ -14,6 +14,14 @@ with the proper credentials before it can be used.
 
 Use the navigation to the left to read about the available resources.
 
+## Supported Zabbix versions
+
+Zabbix 6.0, 6.2, 6.4 and 7.0. Zabbix 7.2 is not supported yet. The provider reads the version of the server
+and uses the matching API, so one provider version works with all of them.
+
+If an object managed by Terraform is deleted on the Zabbix server, Terraform notices it during the next
+refresh and creates the object again. Errors of the connection or of the API never remove an object from the state.
+
 ## Example Usage
 
 ```hcl

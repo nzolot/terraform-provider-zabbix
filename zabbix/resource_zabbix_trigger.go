@@ -111,6 +111,9 @@ func resourceZabbixTriggerRead(d *schema.ResourceData, meta interface{}) error {
 	if err != nil {
 		return err
 	}
+	if len(res) == 0 {
+		return forgetResource(d, "Trigger")
+	}
 	if len(res) != 1 {
 		return fmt.Errorf("Expected one result got : %d", len(res))
 	}
@@ -140,7 +143,11 @@ func resourceZabbixTriggerRead(d *schema.ResourceData, meta interface{}) error {
 		dependencies = append(dependencies, dependencie.TriggerID)
 	}
 	log.Printf("[DEBUG] loop end dependencies: %s", dependencies)
-	d.Set("dependencies", dependencies)
+	// Do not turn an unset (null) dependencies attribute into an empty set, or the
+	// first refresh after create shows a change made outside of Terraform.
+	if len(dependencies) > 0 || d.Get("dependencies").(*schema.Set).Len() > 0 {
+		d.Set("dependencies", dependencies)
+	}
 
 	terraformTags := make(map[string]interface{}, len(trigger.Tags))
 	for _, tag := range trigger.Tags {

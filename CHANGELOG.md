@@ -1,3 +1,26 @@
+## 1.0.17 (December 04, 2026)
+
+NOTES:
+
+* Tested with Zabbix 6.0, 6.2, 6.4 and 7.0. Zabbix 7.2 is not supported yet
+* Built with Go 1.27 and go-zabbix-api v1.0.13-dev
+* An object that was deleted on the Zabbix server outside of Terraform is now removed from the state during refresh and created again by the next apply. Before, the refresh failed with "Expected exactly one result". Errors of the connection or of the API are still reported and never remove anything from the state
+
+FEATURES:
+* Zabbix 7.0 support: `zabbix_proxy` keeps its attributes, they are translated to the 7.0 API (`name`, `operating_mode`, `allowed_addresses`, `address`, `port`), and `proxy_hostid` of `zabbix_host` is sent as `proxyid` and `monitored_by`
+* The API token is sent in the `Authorization: Bearer` header on Zabbix 6.4 and newer, older servers still get it in the request body. The server version is read once with `apiinfo.version`
+
+IMPROVEMENTS:
+* Retry create of hosts, host groups and proxies on the database error that Zabbix 7.0 returns when the first objects are created in an empty database
+* Updated GitHub actions and Go version of the build
+
+BUG FIXES:
+* Items, item prototypes and LLD rules no longer send parameters that Zabbix 6.4 and newer reject (`data_type`, `delta`, `hosts`, `hostid` and `ruleid` on update)
+* `zabbix_template` uses template groups on Zabbix 6.2 and newer, `linked_template` works and templates that were already unlinked are not cleared again
+* `zabbix_host` no longer shows `templates` and trigger dependencies as changed outside of Terraform after create
+* Passive `zabbix_proxy` on Zabbix 6.x
+* `zabbix_template_link` is removed from the state when its template no longer exists
+
 ## 0.1.0 (March 27, 2020)
 
 NOTES:

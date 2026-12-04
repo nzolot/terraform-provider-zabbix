@@ -38,7 +38,7 @@ func resourceZabbixHostGroupCreate(d *schema.ResourceData, meta interface{}) err
 	}
 	groups := zabbix.HostGroups{hostGroup}
 
-	err := api.HostGroupsCreate(groups)
+	err := retryOnSQLError(func() error { return api.HostGroupsCreate(groups) })
 	if err != nil {
 		return err
 	}
@@ -61,6 +61,9 @@ func resourceZabbixHostGroupRead(d *schema.ResourceData, meta interface{}) error
 	group, err := api.HostGroupGetByID(d.Id())
 
 	if err != nil {
+		if objectGone(err) {
+			return forgetResource(d, "Host group")
+		}
 		return err
 	}
 

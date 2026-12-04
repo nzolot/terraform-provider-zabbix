@@ -182,6 +182,9 @@ func resourceZabbixItemRead(d *schema.ResourceData, meta interface{}) error {
 
 	item, err := api.ItemGetByID(d.Id())
 	if err != nil {
+		if objectGone(err) {
+			return forgetResource(d, "Item")
+		}
 		return err
 	}
 

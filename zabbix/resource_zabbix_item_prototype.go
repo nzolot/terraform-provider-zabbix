@@ -197,6 +197,9 @@ func resourceZabbixItemPrototypeRead(d *schema.ResourceData, meta interface{}) e
 	if err != nil {
 		return err
 	}
+	if len(items) == 0 {
+		return forgetResource(d, "Item prototype")
+	}
 	if len(items) != 1 {
 		return fmt.Errorf("Expected one item prototype and got : %d ", len(items))
 	}
@@ -209,7 +212,9 @@ func resourceZabbixItemPrototypeRead(d *schema.ResourceData, meta interface{}) e
 	d.Set("name", item.Name)
 	d.Set("type", item.Type)
 	d.Set("value_type", item.ValueType)
-	d.Set("rule_id", item.DiscoveryRule.ItemID)
+	if item.DiscoveryRule != nil {
+		d.Set("rule_id", item.DiscoveryRule.ItemID)
+	}
 	d.Set("data_type", item.DataType)
 	d.Set("delta", item.Delta)
 	d.Set("description", item.Description)

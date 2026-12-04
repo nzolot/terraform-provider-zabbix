@@ -56,12 +56,12 @@ func resourceZabbixTemplate() *schema.Resource {
 	}
 }
 
-func createLinkedTemplate(d *schema.ResourceData) zabbix.Templates {
-	var templates zabbix.Templates
+func createLinkedTemplate(d *schema.ResourceData) zabbix.TemplateIDs {
+	var templates zabbix.TemplateIDs
 
 	terraformTemplates := d.Get("linked_template").(*schema.Set)
 	for _, terraformTemplate := range terraformTemplates.List() {
-		zabbixTemplate := zabbix.Template{
+		zabbixTemplate := zabbix.TemplateID{
 			TemplateID: terraformTemplate.(string),
 		}
 		templates = append(templates, zabbixTemplate)
@@ -77,7 +77,7 @@ func createTemplateObj(d *schema.ResourceData, api *zabbix.API) (*zabbix.Templat
 		UserMacros:      createZabbixMacro(d),
 		LinkedTemplates: createLinkedTemplate(d),
 	}
-	hostGroupIDs, err := getHostGroups(d, api)
+	hostGroupIDs, err := getTemplateGroups(d, api)
 	if err != nil {
 		return nil, err
 	}
@@ -113,6 +113,9 @@ func resourceZabbixTemplateRead(d *schema.ResourceData, meta interface{}) error 
 	templates, err := api.TemplatesGet(params)
 	if err != nil {
 		return err
+	}
+	if len(templates) == 0 {
+		return forgetResource(d, "Template")
 	}
 	if len(templates) != 1 {
 		log.Printf("[DEBUG] Expected one template with id %s and got %#v", d.Id(), templates)
@@ -161,7 +164,10 @@ func resourceZabbixTemplateUpdate(d *schema.ResourceData, meta interface{}) erro
 	if err != nil {
 		return err
 	}
-	template.TemplatesClear = getUnlinkedTemplate(d)
+	template.TemplatesClear, err = existingTemplates(api, getUnlinkedTemplate(d))
+	if err != nil {
+		return err
+	}
 	template.TemplateID = d.Id()
 
 	return createRetry(d, meta, updateTemplate, *template, resourceZabbixTemplateRead)
@@ -194,14 +200,23 @@ func createTerraformMacro(template zabbix.Template) (map[string]interface{}, err
 }
 
 func createTerraformTemplateGroup(d *schema.ResourceData, api *zabbix.API) ([]string, error) {
-	params := zabbix.Params{
-		"output": "extend",
-		"hostids": []string{
-			d.Id(),
-		},
+	separate, err := api.VersionAtLeast(6, 2)
+	if err != nil {
+		return nil, err
 	}
 
-	groups, err := api.HostGroupsGet(params)
+	var groups zabbix.HostGroups
+	if separate {
+		groups, err = api.TemplateGroupsGet(zabbix.Params{
+			"output":      "extend",
+			"templateids": []string{d.Id()},
+		})
+	} else {
+		groups, err = api.HostGroupsGet(zabbix.Params{
+			"output":  "extend",
+			"hostids": []string{d.Id()},
+		})
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -222,11 +237,33 @@ func createTerraformLinkedTemplate(template zabbix.Template) []string {
 	return terraformTemplates
 }
 
-func getUnlinkedTemplate(d *schema.ResourceData) zabbix.Templates {
+// existingTemplates drops the templates that no longer exist. Terraform may destroy a template
+// in the same apply that unlinks it from another one, and Zabbix 7.0 rejects a stale id in
+// templates_clear.
+func existingTemplates(api *zabbix.API, ids zabbix.TemplateIDs) (zabbix.TemplateIDs, error) {
+	if len(ids) == 0 {
+		return ids, nil
+	}
+	idList := make([]string, len(ids))
+	for i, id := range ids {
+		idList[i] = id.TemplateID
+	}
+	found, err := api.TemplatesGet(zabbix.Params{"templateids": idList, "output": []string{"templateid"}})
+	if err != nil {
+		return nil, err
+	}
+	var existing zabbix.TemplateIDs
+	for _, t := range found {
+		existing = append(existing, zabbix.TemplateID{TemplateID: t.TemplateID})
+	}
+	return existing, nil
+}
+
+func getUnlinkedTemplate(d *schema.ResourceData) zabbix.TemplateIDs {
 	before, after := d.GetChange("linked_template")
 	beforeID := before.(*schema.Set).List()
 	afterID := after.(*schema.Set).List()
-	var unlinkID zabbix.Templates
+	var unlinkID zabbix.TemplateIDs
 
 	for _, l := range beforeID {
 		present := false
@@ -236,7 +273,7 @@ func getUnlinkedTemplate(d *schema.ResourceData) zabbix.Templates {
 			}
 		}
 		if !present {
-			unlinkID = append(unlinkID, zabbix.Template{TemplateID: l.(string)})
+			unlinkID = append(unlinkID, zabbix.TemplateID{TemplateID: l.(string)})
 		}
 	}
 	return unlinkID
